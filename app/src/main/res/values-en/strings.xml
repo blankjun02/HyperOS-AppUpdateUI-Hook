@@ -16,4 +16,6 @@
     <string name="restart_system_ui_requested">System UI restart requested.</string>
     <string name="freeform_updates">Floating window update transition</string>
     <string name="freeform_updates_summary">Show the transition when an app updates in a floating window. Restart System UI to apply changes.</string>
+    <string name="hide_bubble_caption">Hide conversation bubble window menu</string>
+    <string name="hide_bubble_caption_summary">Hide the extra HyperOS window menu on expanded conversation bubbles. Restart System UI to apply changes.</string>
 </resources>

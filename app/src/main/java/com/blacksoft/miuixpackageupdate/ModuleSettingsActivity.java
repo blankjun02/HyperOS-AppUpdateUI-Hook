@@ -60,19 +60,11 @@ public final class ModuleSettingsActivity extends Activity {
         }, "HyperOS-compatibility").start();
 
         var preferences = ModuleSettingsProvider.preferences(this);
-        Switch freeformUpdates = new Switch(this);
-        freeformUpdates.setText(R.string.freeform_updates);
-        freeformUpdates.setTextSize(16);
-        freeformUpdates.setChecked(preferences.getBoolean(ModuleSettingsProvider.KEY_FREEFORM_UPDATES,
-                ModuleSettingsProvider.DEFAULT_FREEFORM_UPDATES));
-        LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        switchParams.topMargin = dp(24);
-        content.addView(freeformUpdates, switchParams);
-        addText(content, getString(R.string.freeform_updates_summary), 14, 4);
-        freeformUpdates.setOnCheckedChangeListener((view, checked) -> preferences.edit()
-                .putBoolean(ModuleSettingsProvider.KEY_FREEFORM_UPDATES, checked).apply());
-
+        addSwitch(content, preferences, R.string.freeform_updates, R.string.freeform_updates_summary,
+                ModuleSettingsProvider.KEY_FREEFORM_UPDATES, ModuleSettingsProvider.DEFAULT_FREEFORM_UPDATES);
+        addSwitch(content, preferences, R.string.hide_bubble_caption,
+                R.string.hide_bubble_caption_summary, ModuleSettingsProvider.KEY_HIDE_BUBBLE_CAPTION,
+                ModuleSettingsProvider.DEFAULT_HIDE_BUBBLE_CAPTION);
 
         Button restart = new Button(this);
         restart.setText(R.string.restart_system_ui);
@@ -93,6 +85,21 @@ public final class ModuleSettingsActivity extends Activity {
                             (dialog, which) -> restartSystemUi(restart))
                     .show();
         });
+    }
+
+    private void addSwitch(LinearLayout content, android.content.SharedPreferences preferences,
+                           int title, int summary, String key, boolean defaultValue) {
+        Switch toggle = new Switch(this);
+        toggle.setText(title);
+        toggle.setTextSize(16);
+        toggle.setChecked(preferences.getBoolean(key, defaultValue));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(24);
+        content.addView(toggle, params);
+        addText(content, getString(summary), 14, 4);
+        toggle.setOnCheckedChangeListener((view, checked) -> preferences.edit()
+                .putBoolean(key, checked).apply());
     }
 
     private TextView addText(LinearLayout content, String text, int size, int topMargin) {

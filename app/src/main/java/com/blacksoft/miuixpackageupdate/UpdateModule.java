@@ -2,8 +2,10 @@ package com.blacksoft.miuixpackageupdate;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.ActivityOptions;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.util.Log;
 import android.view.SurfaceControl;
 import android.view.View;
@@ -13,7 +15,10 @@ import android.widget.ProgressBar;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import io.github.libxposed.api.XposedModule;
 
@@ -22,8 +27,15 @@ public final class UpdateModule extends XposedModule {
     private static final String SYSTEM_UI = "com.android.systemui";
     private static final String UPDATE_ACTIVITY =
             "com.android.wm.shell.packageupdate.PackageUpdateActivity";
+    private static final String DECORATION_DOT =
+            "com.android.wm.shell.multitasking.miuimultiwinswitch.miuiwindowdecor.decoration.MiuiDecorationDot";
+    // HyperOS embeds conversation bubbles in multi-window mode (6). Freeform uses mode 5.
+    private static final int WINDOWING_MODE_MULTI_WINDOW = 6;
 
+    private final Set<IBinder> bubbleLaunchCookies = Collections.synchronizedSet(
+            Collections.newSetFromMap(new WeakHashMap<>()));
     private Boolean freeformUpdatesEnabled;
+    private volatile Boolean hideBubbleCaption;
 
     @Override
     public void onPackageReady(PackageReadyParam param) {
@@ -34,6 +46,8 @@ public final class UpdateModule extends XposedModule {
         if (!DeviceCompatibility.hasSupportedAndroidVersion() || !DeviceCompatibility.isHyperOs()) {
             return;
         }
+
+        hookBubbleCaption(param.getClassLoader());
 
         try {
             Class<?> activity = Class.forName(UPDATE_ACTIVITY, false, param.getClassLoader());
@@ -51,6 +65,68 @@ public final class UpdateModule extends XposedModule {
             hookFreeformPackageUpdates(param.getClassLoader());
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             Log.e(TAG, "Unable to hook PackageUpdateActivity", error);
+        }
+    }
+
+    private void hookBubbleCaption(ClassLoader loader) {
+        try {
+            Class<?> decoration = Class.forName(DECORATION_DOT, false, loader);
+            Method shouldShowCaption = decoration.getDeclaredMethod("shouldShowCaption");
+            if (shouldShowCaption.getReturnType() != boolean.class) return;
+            Field taskField = decoration.getSuperclass().getDeclaredField("mRunningTaskInfo");
+            Field contextField = decoration.getSuperclass().getDeclaredField("mContext");
+            taskField.setAccessible(true);
+            contextField.setAccessible(true);
+            Method getWindowingMode = ActivityManager.RunningTaskInfo.class.getMethod("getWindowingMode");
+            Field launchCookies = ActivityManager.RunningTaskInfo.class.getField("launchCookies");
+            Method getLaunchedFromBubble = ActivityOptions.class.getMethod("getLaunchedFromBubble");
+            Method getLaunchNextToBubble = ActivityOptions.class.getMethod("getLaunchNextToBubble");
+            Method getLaunchCookie = ActivityOptions.class.getMethod("getLaunchCookie");
+
+            // Record the launch before WM can report the task or create its caption.
+            hook(ActivityOptions.class.getMethod("toBundle"))
+                    .setExceptionMode(ExceptionMode.PROTECTIVE).intercept(chain -> {
+                        Object options = chain.getThisObject();
+                        if (((boolean) getLaunchedFromBubble.invoke(options)
+                                || (boolean) getLaunchNextToBubble.invoke(options))
+                                && getLaunchCookie.invoke(options) instanceof IBinder cookie) {
+                            bubbleLaunchCookies.add(cookie);
+                        }
+                        return chain.proceed();
+                    });
+
+            hook(shouldShowCaption).setExceptionMode(ExceptionMode.PROTECTIVE).intercept(chain -> {
+                Object showCaption = chain.proceed();
+                if (!Boolean.TRUE.equals(showCaption)) return showCaption;
+                try {
+                    Object instance = chain.getThisObject();
+                    ActivityManager.RunningTaskInfo task = (ActivityManager.RunningTaskInfo) taskField.get(instance);
+                    if (task == null
+                            || (int) getWindowingMode.invoke(task) != WINDOWING_MODE_MULTI_WINDOW
+                            || !(launchCookies.get(task) instanceof List<?> cookies)
+                            || cookies.stream().noneMatch(bubbleLaunchCookies::contains)) {
+                        return showCaption;
+                    }
+
+                    Boolean hide = hideBubbleCaption;
+                    if (hide == null) {
+                        Context context = (Context) contextField.get(instance);
+                        String key = ModuleSettingsProvider.KEY_HIDE_BUBBLE_CAPTION;
+                        Bundle settings = context.getContentResolver().call(ModuleSettingsProvider.URI, key, null, null);
+                        if (settings != null) {
+                            hide = settings.getBoolean(key, ModuleSettingsProvider.DEFAULT_HIDE_BUBBLE_CAPTION);
+                            hideBubbleCaption = hide;
+                        }
+                    }
+                    if (Boolean.TRUE.equals(hide)) return false;
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                    Log.w(TAG, "Unable to apply bubble caption setting", error);
+                }
+                return showCaption;
+            });
+            Log.i(TAG, "bubble caption hook installed");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            Log.w(TAG, "bubble caption hook unavailable", error);
         }
     }
 

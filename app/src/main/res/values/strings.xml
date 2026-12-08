@@ -16,4 +16,6 @@
     <string name="restart_system_ui_requested">已请求重启系统界面。</string>
     <string name="freeform_updates">小窗更新过渡</string>
     <string name="freeform_updates_summary">应用在小窗中更新时显示过渡页。更改后重启系统界面生效。</string>
+    <string name="hide_bubble_caption">隐藏对话泡顶部菜单</string>
+    <string name="hide_bubble_caption_summary">隐藏所有应用的对话泡展开时多余的 HyperOS 窗口菜单。更改后重启系统界面生效。</string>
 </resources>

@@ -12,6 +12,9 @@ public final class ModuleSettingsProvider extends ContentProvider {
     static final Uri URI = Uri.parse("content://com.blacksoft.miuixpackageupdate.settings");
     static final String KEY_FREEFORM_UPDATES = "freeform_updates";
     static final boolean DEFAULT_FREEFORM_UPDATES = true;
+    // Keep the stored key so existing installations retain their selection.
+    static final String KEY_HIDE_BUBBLE_CAPTION = "hide_nagram_bubble_caption";
+    static final boolean DEFAULT_HIDE_BUBBLE_CAPTION = false;
 
     static SharedPreferences preferences(Context context) {
         return context.createDeviceProtectedStorageContext()
@@ -28,12 +31,13 @@ public final class ModuleSettingsProvider extends ContentProvider {
         if (!"com.android.systemui".equals(getCallingPackage())) {
             throw new SecurityException("Only SystemUI can read module settings");
         }
-        if (!KEY_FREEFORM_UPDATES.equals(method)) {
-            throw new UnsupportedOperationException();
-        }
+        boolean defaultValue = switch (method) {
+            case KEY_FREEFORM_UPDATES -> DEFAULT_FREEFORM_UPDATES;
+            case KEY_HIDE_BUBBLE_CAPTION -> DEFAULT_HIDE_BUBBLE_CAPTION;
+            default -> throw new UnsupportedOperationException();
+        };
         Bundle result = new Bundle();
-        result.putBoolean(KEY_FREEFORM_UPDATES, preferences(getContext())
-                .getBoolean(KEY_FREEFORM_UPDATES, DEFAULT_FREEFORM_UPDATES));
+        result.putBoolean(method, preferences(getContext()).getBoolean(method, defaultValue));
         return result;
     }
 
